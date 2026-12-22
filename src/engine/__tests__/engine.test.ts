@@ -289,4 +289,42 @@ describe('ClassRescue Nexus — Core Scheduling & Verification Engine', () => {
     expect(p3.start).toBe(11);
     expect(p3.end).toBe(12);
   });
+
+  it('preserves original faculty Kulkarni (never unnecessarily swaps to Deshmukh) when Lab 2 fails standalone', () => {
+    const inc = makeIncidentFromMessage('inc-standalone-lab2', 'Lab 2 PCs are down today.');
+    const plan = generateRecoveryPlan(inc, INITIAL_TIMETABLE, []);
+    expect(plan.canCommit).toBe(true);
+    expect(plan.validationReport.status).toBe('VERIFIED');
+
+    const dbms = plan.proposedTimetable.find((s) => s.id === 'sess-sya-dbmslab-11');
+    expect(dbms?.faculty).toBe('Kulkarni');
+    expect(dbms?.room).toBe('Lab 1');
+    expect(dbms?.start).toBe(12);
+    expect(dbms?.end).toBe(13);
+
+    // Ensure official Lab 1 was used, NOT illustrative Lab 3
+    expect(dbms?.room).not.toBe('Lab 3');
+  });
+
+  it('includes illustrative SY-C sessions in conflict validation and supports isolated SY-C recovery', () => {
+    // 1. Validator detects a clash on SY-C
+    const bad = cloneSessions(INITIAL_TIMETABLE);
+    const sycIdx = bad.findIndex((s) => s.id === 'sess-syc-cn-11');
+    bad[sycIdx].room = '302'; // Clashes with SY-B DSA at 11-12
+    const clashReport = validateTimetable(bad);
+    expect(clashReport.status).toBe('CONFLICT');
+    expect(clashReport.roomClashCount).toBeGreaterThanOrEqual(1);
+
+    // 2. Illustrative SY-C incident cleanly uses illustrative substitute Rao
+    const inc = makeIncidentFromMessage('inc-syc-mehta', 'Mehta is absent after 12.');
+    const plan = generateRecoveryPlan(inc, INITIAL_TIMETABLE, []);
+    expect(plan.canCommit).toBe(true);
+    expect(plan.validationReport.status).toBe('VERIFIED');
+
+    const sycSe = plan.proposedTimetable.find((s) => s.id === 'sess-syc-se-12');
+    expect(sycSe?.faculty).toBe('Rao');
+    expect(sycSe?.room).toBe('304');
+    expect(sycSe?.start).toBe(12);
+    expect(sycSe?.end).toBe(13);
+  });
 });

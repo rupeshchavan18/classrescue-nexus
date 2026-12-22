@@ -5,6 +5,7 @@ import {
   ArrowRight,
   CheckCircle2,
   FlaskConical,
+  GitCompare,
   Play,
   ShieldAlert,
   ShieldCheck,
@@ -21,6 +22,7 @@ export const RecoveryCenterPage: React.FC = () => {
   const { state, commitActiveRecovery, discardDraft, runQuickDemo } = useAppState();
   const navigate = useNavigate();
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [twinTab, setTwinTab] = useState<'side_by_side' | 'diff_only'>('side_by_side');
 
   const draft = state.activeDraftIncident;
   const plan = state.activeRecoveryPlan;
@@ -29,7 +31,7 @@ export const RecoveryCenterPage: React.FC = () => {
     const res = commitActiveRecovery();
     setFeedback({ ok: res.ok, text: res.message });
     if (res.ok) {
-      window.setTimeout(() => navigate('/announcements'), 900);
+      window.setTimeout(() => navigate('/announcements'), 850);
     }
   };
 
@@ -38,37 +40,47 @@ export const RecoveryCenterPage: React.FC = () => {
       <div className="space-y-6">
         {feedback && (
           <div
-            className={`rounded-xl border px-4 py-3 text-sm flex items-center gap-2.5 ${
-              feedback.ok
-                ? 'bg-[#2DD4BF]/10 border-[#2DD4BF]/30 text-[#5EEAD4]'
-                : 'bg-red-500/10 border-red-500/30 text-red-300'
-            }`}
+            className="rounded-xl border px-4 py-3 text-sm flex items-center gap-2.5"
+            style={{
+              backgroundColor: feedback.ok ? 'var(--emerald-soft)' : 'var(--rose-soft)',
+              borderColor: feedback.ok ? 'rgba(16,185,129,0.35)' : 'rgba(244,63,94,0.35)',
+              color: feedback.ok ? 'var(--emerald-text)' : 'var(--rose-text)',
+            }}
           >
             {feedback.ok ? <CheckCircle2 className="w-4 h-4" /> : <ShieldAlert className="w-4 h-4" />}
             {feedback.text}
           </div>
         )}
 
-        <div className="panel rounded-2xl p-8 sm:p-10 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[#2DD4BF]/10 border border-[#2DD4BF]/25 text-[#2DD4BF]">
-            <Sparkles className="w-6 h-6" />
+        <div className="cr-card rounded-3xl p-8 sm:p-12 text-center">
+          <div
+            className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border"
+            style={{
+              background: 'linear-gradient(135deg, var(--accent-soft), var(--indigo-soft))',
+              borderColor: 'var(--border-accent)',
+              color: 'var(--accent-text)',
+            }}
+          >
+            <GitCompare className="w-7 h-7" />
           </div>
-          <h2 className="mt-4 text-lg font-semibold text-white">No Pending Recovery Plan</h2>
-          <p className="mt-2 max-w-md mx-auto text-sm text-slate-400">
-            Report a disruption in Incident Command or launch one of the sample incidents below to inspect ranked replacement proposals and constraint verification.
+          <h2 className="mt-4 text-xl font-bold cr-text-primary">
+            Recovery Digital Twin Idle
+          </h2>
+          <p className="mt-2 max-w-md mx-auto text-sm cr-text-muted">
+            Stage a disruption from Incident Command or launch a demo scenario below to run a full what-if simulation before committing any timetable change.
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <Link
               to="/incidents"
-              className="inline-flex items-center gap-2 rounded-lg bg-[#2DD4BF] px-4 py-2.5 text-sm font-semibold text-[#0B1220] hover:bg-[#5EEAD4] transition-colors"
+              className="cr-btn-primary inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm"
             >
               Open Incident Command
             </Link>
             <button
               onClick={() => runQuickDemo(DEMO_INCIDENTS[0].message)}
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-600 bg-slate-800/70 px-4 py-2.5 text-sm font-medium text-white hover:border-[#2DD4BF]/50 hover:text-[#2DD4BF] transition-colors cursor-pointer"
+              className="cr-btn-secondary inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold cursor-pointer"
             >
-              <Play className="w-4 h-4" /> Stage Demo 1
+              <Play className="w-4 h-4" /> Simulate Demo 1
             </button>
           </div>
         </div>
@@ -76,72 +88,82 @@ export const RecoveryCenterPage: React.FC = () => {
     );
   }
 
+  const changedIds = new Set(plan.proposals.map((p) => p.sessionId));
+
   return (
     <div className="space-y-6">
       {feedback && (
         <div
-          className={`rounded-xl border px-4 py-3 text-sm flex items-center gap-2.5 ${
-            feedback.ok
-              ? 'bg-[#2DD4BF]/10 border-[#2DD4BF]/30 text-[#5EEAD4]'
-              : 'bg-red-500/10 border-red-500/30 text-red-300'
-          }`}
+          className="rounded-xl border px-4 py-3 text-sm flex items-center gap-2.5"
+          style={{
+            backgroundColor: feedback.ok ? 'var(--emerald-soft)' : 'var(--rose-soft)',
+            borderColor: feedback.ok ? 'rgba(16,185,129,0.35)' : 'rgba(244,63,94,0.35)',
+            color: feedback.ok ? 'var(--emerald-text)' : 'var(--rose-text)',
+          }}
         >
           {feedback.ok ? <CheckCircle2 className="w-4 h-4" /> : <ShieldAlert className="w-4 h-4" />}
           {feedback.text}
         </div>
       )}
 
-      {/* Incident Header & Action Bar */}
+      {/* Simulation Header & Commit Gate */}
       <section
-        className={`rounded-2xl border p-5 sm:p-6 ${
-          plan.canCommit
-            ? 'bg-[#111C2E] border-[#2DD4BF]/30'
-            : 'bg-[#111C2E] border-red-500/35'
-        }`}
+        className="cr-gradient-border rounded-2xl p-5 sm:p-6"
+        style={
+          !plan.canCommit
+            ? { borderColor: 'rgba(244,63,94,0.45)' }
+            : undefined
+        }
       >
         <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <StatusBadge
                 variant={plan.canCommit ? 'verified' : 'critical'}
-                label={plan.canCommit ? 'Validated & Ready to Commit' : 'NO VALID SOLUTION'}
+                label={plan.canCommit ? 'Simulation Verified · Safe to Commit' : 'NO VALID SOLUTION'}
               />
-              <span className="text-xs font-mono text-slate-400 tabular-nums">
-                Window: {formatIntervalShort(draft.start, draft.end)}
+              <span className="cr-inset rounded-full px-2.5 py-0.5 text-[11px] font-mono font-semibold cr-text-secondary tabular-nums">
+                Window {formatIntervalShort(draft.start, draft.end)}
               </span>
+              <StatusBadge variant="illustrative" label="Digital Twin Preview (Uncommitted)" showIcon={false} />
               {plan.repairedPreviousIds.length > 0 && (
                 <StatusBadge variant="warning" label="Multi-Incident Repair" />
               )}
             </div>
-            <h2 className="text-lg sm:text-xl font-semibold text-white">
-              {draft.reasonSummary}
-            </h2>
-            <p className="text-xs text-slate-400">
-              Source alert: <span className="text-slate-200 italic">"{draft.rawMessage}"</span>
+            <h2 className="text-lg sm:text-xl font-bold cr-text-primary">{draft.reasonSummary}</h2>
+            <p className="text-xs cr-text-muted">
+              Alert: <span className="cr-text-secondary italic">"{draft.rawMessage}"</span> — Committed timetable remains untouched until you confirm below.
             </p>
-            <p className="text-sm text-slate-300 pt-1">{plan.summary}</p>
+            <p className="text-sm cr-text-secondary pt-0.5">{plan.summary}</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
               onClick={discardDraft}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/60 px-3.5 py-2.5 text-xs font-medium text-slate-300 hover:border-red-500/40 hover:text-red-300 transition-colors cursor-pointer"
+              className="cr-btn-secondary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-semibold cursor-pointer"
             >
-              <Trash2 className="w-3.5 h-3.5" /> Discard
+              <Trash2 className="w-3.5 h-3.5" /> Discard Simulation
             </button>
             <button
               onClick={handleCommit}
               disabled={!plan.canCommit}
-              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors ${
-                plan.canCommit
-                  ? 'bg-[#2DD4BF] text-[#0B1220] hover:bg-[#5EEAD4] cursor-pointer'
-                  : 'bg-red-500/20 text-red-300 border border-red-500/30 cursor-not-allowed'
+              className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition-all ${
+                plan.canCommit ? 'cr-btn-primary cursor-pointer' : 'cursor-not-allowed border opacity-85'
               }`}
+              style={
+                !plan.canCommit
+                  ? {
+                      backgroundColor: 'var(--rose-soft)',
+                      color: 'var(--rose-text)',
+                      borderColor: 'rgba(244,63,94,0.4)',
+                    }
+                  : undefined
+              }
             >
               {plan.canCommit ? (
                 <>
                   <ShieldCheck className="w-4 h-4" />
-                  Commit Verified Recovery
+                  Confirm & Commit Recovery
                 </>
               ) : (
                 <>
@@ -154,20 +176,147 @@ export const RecoveryCenterPage: React.FC = () => {
         </div>
       </section>
 
-      {/* No Affected Sessions State */}
-      {plan.proposals.length === 0 && (
-        <div className="panel rounded-xl p-6 flex items-start gap-3">
-          <CheckCircle2 className="w-5 h-5 text-[#2DD4BF] shrink-0 mt-0.5" />
-          <div>
-            <p className="text-sm font-semibold text-white">Zero Sessions Directly Impacted</p>
-            <p className="text-xs text-slate-400 mt-1">
-              You may still commit this disruption window so future incidents know {draft.resourceName} is unavailable during {formatIntervalShort(draft.start, draft.end)}.
-            </p>
+      {/* UNIQUE USP: RECOVERY DIGITAL TWIN (What-If Simulator) */}
+      <section className="cr-card rounded-2xl overflow-hidden">
+        <div className="border-b cr-divider px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <GitCompare className="w-4 h-4 text-cyan-400" />
+            <div>
+              <h3 className="text-sm font-bold cr-text-primary">
+                What-If Recovery Digital Twin
+              </h3>
+              <p className="text-[11px] cr-text-muted">
+                Inspect every changed and unaffected session side by side before committing.
+              </p>
+            </div>
+          </div>
+
+          <div className="cr-inset inline-flex items-center rounded-lg p-0.5">
+            <button
+              onClick={() => setTwinTab('side_by_side')}
+              className="rounded-md px-3 py-1 text-xs font-semibold cursor-pointer"
+              style={{
+                backgroundColor: twinTab === 'side_by_side' ? 'var(--accent-soft)' : 'transparent',
+                color: twinTab === 'side_by_side' ? 'var(--accent-text)' : 'var(--text-muted)',
+              }}
+            >
+              Full Schedule Comparison
+            </button>
+            <button
+              onClick={() => setTwinTab('diff_only')}
+              className="rounded-md px-3 py-1 text-xs font-semibold cursor-pointer"
+              style={{
+                backgroundColor: twinTab === 'diff_only' ? 'var(--accent-soft)' : 'transparent',
+                color: twinTab === 'diff_only' ? 'var(--accent-text)' : 'var(--text-muted)',
+              }}
+            >
+              Changed Only ({plan.affectedCount})
+            </button>
           </div>
         </div>
-      )}
 
-      {/* Individual Proposals */}
+        <div className="p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {/* Original Timetable Column */}
+          <div className="cr-inset rounded-xl p-4 space-y-2.5">
+            <div className="flex items-center justify-between pb-2 border-b cr-divider">
+              <p className="text-xs font-bold uppercase tracking-wider cr-text-subtle">
+                Current Committed Schedule
+              </p>
+              <span className="text-[11px] cr-text-muted">{state.timetable.length} sessions</span>
+            </div>
+            {[...state.timetable]
+              .filter((s) => twinTab === 'side_by_side' || changedIds.has(s.id))
+              .sort((a, b) => a.start - b.start || a.classGroup.localeCompare(b.classGroup))
+              .map((s) => {
+                const hit = changedIds.has(s.id);
+                return (
+                  <div
+                    key={`orig-${s.id}`}
+                    className="rounded-xl border p-3 text-xs flex items-center justify-between gap-2"
+                    style={{
+                      backgroundColor: hit ? 'var(--rose-soft)' : 'var(--bg-card)',
+                      borderColor: hit ? 'rgba(244,63,94,0.35)' : 'var(--border-subtle)',
+                    }}
+                  >
+                    <div>
+                      <p className="font-bold cr-text-primary flex items-center gap-1.5">
+                        <span className="font-mono tabular-nums">{formatIntervalShort(s.start, s.end)}</span>
+                        <span>{s.classGroup}</span>
+                        <span>{s.subject}</span>
+                        {s.requiresLab && <FlaskConical className="w-3 h-3 text-cyan-400" />}
+                      </p>
+                      <p className="mt-0.5 cr-text-muted">
+                        {s.faculty} · Room {s.room}
+                      </p>
+                    </div>
+                    <StatusBadge
+                      variant={hit ? 'critical' : 'neutral'}
+                      label={hit ? 'Impacted' : 'Unchanged'}
+                      showIcon={false}
+                    />
+                  </div>
+                );
+              })}
+          </div>
+
+          {/* Proposed Simulated Timetable Column */}
+          <div className="cr-inset rounded-xl p-4 space-y-2.5">
+            <div className="flex items-center justify-between pb-2 border-b cr-divider">
+              <p className="text-xs font-bold uppercase tracking-wider cr-text-accent">
+                Simulated Proposed Schedule
+              </p>
+              <StatusBadge
+                variant={plan.validationReport.status === 'VERIFIED' ? 'verified' : 'critical'}
+                label={plan.validationReport.status}
+              />
+            </div>
+            {[...plan.proposedTimetable]
+              .filter((s) => twinTab === 'side_by_side' || changedIds.has(s.id))
+              .sort((a, b) => a.start - b.start || a.classGroup.localeCompare(b.classGroup))
+              .map((s) => {
+                const hit = changedIds.has(s.id);
+                const unresolved = s.status === 'unresolved';
+                return (
+                  <div
+                    key={`prop-${s.id}`}
+                    className="rounded-xl border p-3 text-xs flex items-center justify-between gap-2"
+                    style={{
+                      backgroundColor: unresolved
+                        ? 'var(--rose-soft)'
+                        : hit
+                          ? 'var(--accent-soft)'
+                          : 'var(--bg-card)',
+                      borderColor: unresolved
+                        ? 'rgba(244,63,94,0.4)'
+                        : hit
+                          ? 'var(--border-accent)'
+                          : 'var(--border-subtle)',
+                    }}
+                  >
+                    <div>
+                      <p className="font-bold cr-text-primary flex items-center gap-1.5">
+                        <span className="font-mono tabular-nums">{formatIntervalShort(s.start, s.end)}</span>
+                        <span>{s.classGroup}</span>
+                        <span>{s.subject}</span>
+                        {s.requiresLab && <FlaskConical className="w-3 h-3 text-cyan-400" />}
+                      </p>
+                      <p className="mt-0.5" style={{ color: hit && !unresolved ? 'var(--accent-text)' : 'var(--text-muted)' }}>
+                        <strong>{s.faculty}</strong> · Room <strong>{s.room}</strong>
+                      </p>
+                    </div>
+                    <StatusBadge
+                      variant={unresolved ? 'critical' : hit ? 'modified' : 'neutral'}
+                      label={unresolved ? 'No Solution' : hit ? 'Simulated Fix' : 'Preserved'}
+                      showIcon={false}
+                    />
+                  </div>
+                );
+              })}
+          </div>
+        </div>
+      </section>
+
+      {/* Detailed Proposals & Candidate Rankings */}
       <div className="space-y-5">
         {plan.proposals.map((prop) => {
           const isResolved = prop.status === 'resolved' && prop.proposed;
@@ -177,22 +326,15 @@ export const RecoveryCenterPage: React.FC = () => {
             : origSlot;
 
           return (
-            <section
-              key={prop.sessionId}
-              className={`panel rounded-2xl overflow-hidden border ${
-                isResolved ? 'border-slate-700/60' : 'border-red-500/35'
-              }`}
-            >
-              <div className="border-b border-slate-800 px-5 py-4 flex flex-wrap items-center justify-between gap-2">
+            <section key={prop.sessionId} className="cr-card rounded-2xl overflow-hidden">
+              <div className="border-b cr-divider px-5 py-4 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
-                  <span className="rounded-md bg-slate-800 px-2.5 py-0.5 text-xs font-semibold text-white border border-slate-700">
+                  <span className="cr-inset rounded-md px-2.5 py-0.5 text-xs font-bold cr-text-primary">
                     {prop.original.classGroup}
                   </span>
-                  <h3 className="text-sm font-semibold text-white flex items-center gap-1.5">
+                  <h3 className="text-sm font-bold cr-text-primary flex items-center gap-1.5">
                     {prop.original.subject}
-                    {prop.original.requiresLab && (
-                      <FlaskConical className="w-3.5 h-3.5 text-[#2DD4BF]" />
-                    )}
+                    {prop.original.requiresLab && <FlaskConical className="w-3.5 h-3.5 text-cyan-400" />}
                   </h3>
                 </div>
                 <StatusBadge
@@ -201,174 +343,113 @@ export const RecoveryCenterPage: React.FC = () => {
                 />
               </div>
 
-              <div className="p-5 space-y-5">
-                {/* Original vs Proposed */}
+              <div className="p-5 space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] gap-4 items-center">
-                  <div className="rounded-xl bg-[#0B1220] border border-slate-800 p-4 space-y-1.5">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                      Original Allocation
-                    </p>
-                    <p className="text-sm font-semibold text-slate-200 font-mono tabular-nums">
-                      Time: {origSlot}
-                    </p>
-                    <p className="text-xs text-slate-300">
-                      Faculty: <strong className="text-white">{prop.original.faculty}</strong>
-                    </p>
-                    <p className="text-xs text-slate-300">
-                      Room: <strong className="text-white">{prop.original.room}</strong>
+                  <div className="cr-inset rounded-xl p-4 space-y-1 text-xs">
+                    <p className="text-[10px] font-bold uppercase tracking-wider cr-text-subtle">Original</p>
+                    <p className="text-sm font-bold font-mono tabular-nums cr-text-primary">{origSlot}</p>
+                    <p className="cr-text-secondary">
+                      Faculty: <strong>{prop.original.faculty}</strong> · Room: <strong>{prop.original.room}</strong>
                     </p>
                   </div>
-
-                  <div className="hidden md:flex justify-center text-[#2DD4BF]">
+                  <div className="hidden md:flex justify-center cr-text-accent">
                     <ArrowRight className="w-5 h-5" />
                   </div>
-
                   {isResolved && prop.proposed ? (
-                    <div className="rounded-xl bg-[#2DD4BF]/[0.07] border border-[#2DD4BF]/30 p-4 space-y-1.5">
-                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[#2DD4BF]">
-                        Proposed Replacement
-                      </p>
-                      <p className="text-sm font-semibold text-white font-mono tabular-nums">
-                        Time: <span className={newSlot !== origSlot ? 'text-[#2DD4BF]' : ''}>{newSlot}</span>
-                      </p>
-                      <p className="text-xs text-slate-200">
-                        Faculty:{' '}
-                        <strong className={prop.proposed.faculty !== prop.original.faculty ? 'text-[#2DD4BF]' : 'text-white'}>
-                          {prop.proposed.faculty}
-                        </strong>
-                      </p>
-                      <p className="text-xs text-slate-200">
-                        Room:{' '}
-                        <strong className={prop.proposed.room !== prop.original.room ? 'text-[#2DD4BF]' : 'text-white'}>
-                          {prop.proposed.room}
-                        </strong>
+                    <div
+                      className="rounded-xl border p-4 space-y-1 text-xs"
+                      style={{ backgroundColor: 'var(--accent-soft)', borderColor: 'var(--border-accent)' }}
+                    >
+                      <p className="text-[10px] font-bold uppercase tracking-wider cr-text-accent">Proposed</p>
+                      <p className="text-sm font-bold font-mono tabular-nums cr-text-primary">{newSlot}</p>
+                      <p className="cr-text-primary">
+                        Faculty: <strong className="cr-text-accent">{prop.proposed.faculty}</strong> · Room:{' '}
+                        <strong className="cr-text-accent">{prop.proposed.room}</strong>
                       </p>
                     </div>
                   ) : (
-                    <div className="rounded-xl bg-red-500/[0.07] border border-red-500/30 p-4 space-y-1.5">
-                      <p className="text-[10px] font-semibold uppercase tracking-wider text-red-400">
+                    <div
+                      className="rounded-xl border p-4 space-y-1 text-xs"
+                      style={{ backgroundColor: 'var(--rose-soft)', borderColor: 'rgba(244,63,94,0.35)' }}
+                    >
+                      <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--rose-text)' }}>
                         No Valid Solution
                       </p>
-                      <p className="text-xs text-red-200 leading-relaxed">
-                        {prop.failureReason}
-                      </p>
+                      <p className="cr-text-primary leading-relaxed">{prop.failureReason}</p>
                     </div>
                   )}
                 </div>
 
-                {/* Explanation */}
-                <div className="rounded-xl border border-slate-800 bg-[#0B1220]/70 p-4">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">
-                    Selection Rationale
+                <div className="cr-inset rounded-xl p-4">
+                  <p className="text-[10px] font-bold uppercase tracking-wider cr-text-subtle mb-1 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-cyan-400" /> Selection Rationale
                   </p>
-                  <p className="text-xs text-slate-200 leading-relaxed">{prop.reason}</p>
+                  <p className="text-xs cr-text-secondary leading-relaxed">{prop.reason}</p>
                 </div>
 
-                {/* Alternatives Evaluated */}
-                <div>
-                  <p className="text-xs font-semibold text-slate-300 mb-2.5">
-                    Alternatives Evaluated ({prop.alternatives.length})
-                  </p>
-                  <div className="overflow-x-auto rounded-xl border border-slate-800">
-                    <table className="w-full text-left text-xs">
-                      <thead>
-                        <tr className="bg-[#0B1220] border-b border-slate-800 text-[10px] uppercase tracking-wider text-slate-400">
-                          <th className="px-3.5 py-2.5 font-semibold">Candidate</th>
-                          <th className="px-3 py-2.5 font-semibold">Slot</th>
-                          <th className="px-3 py-2.5 font-semibold">Status</th>
-                          <th className="px-3 py-2.5 font-semibold text-right">Score</th>
-                          <th className="px-3.5 py-2.5 font-semibold">Notes / Rejection Reason</th>
+                <div className="overflow-x-auto rounded-xl border cr-divider">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr
+                        className="border-b cr-divider text-[10px] uppercase tracking-wider cr-text-subtle"
+                        style={{ backgroundColor: 'var(--bg-inset)' }}
+                      >
+                        <th className="px-3.5 py-2.5 font-semibold">Candidate</th>
+                        <th className="px-3 py-2.5 font-semibold">Slot</th>
+                        <th className="px-3 py-2.5 font-semibold">Status</th>
+                        <th className="px-3 py-2.5 font-semibold text-right">Score</th>
+                        <th className="px-3.5 py-2.5 font-semibold">Evaluation Notes</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+                      {prop.alternatives.map((alt, idx) => (
+                        <tr
+                          key={alt.candidateKey}
+                          style={idx === 0 && alt.feasible ? { backgroundColor: 'var(--accent-soft)' } : undefined}
+                        >
+                          <td className="px-3.5 py-2.5 font-semibold cr-text-primary whitespace-nowrap">
+                            {alt.faculty} · {alt.room}
+                            {idx === 0 && alt.feasible && (
+                              <span
+                                className="ml-2 rounded px-1.5 py-0.5 text-[10px] font-bold"
+                                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
+                              >
+                                Selected
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5 font-mono tabular-nums cr-text-secondary whitespace-nowrap">
+                            {formatIntervalShort(alt.start, alt.end)}
+                          </td>
+                          <td className="px-3 py-2.5 whitespace-nowrap">
+                            {alt.feasible ? (
+                              <span className="inline-flex items-center gap-1 font-semibold" style={{ color: 'var(--emerald-text)' }}>
+                                <CheckCircle2 className="w-3.5 h-3.5" /> Feasible
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 font-semibold" style={{ color: 'var(--rose-text)' }}>
+                                <XCircle className="w-3.5 h-3.5" /> Rejected
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums cr-text-secondary">
+                            {alt.feasible ? alt.score : '—'}
+                          </td>
+                          <td className="px-3.5 py-2.5 cr-text-muted leading-relaxed">
+                            {alt.feasible
+                              ? alt.selectionNotes.join(' ')
+                              : alt.rejectionReasons.join(' ')}
+                          </td>
                         </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-800/70">
-                        {prop.alternatives.map((alt, idx) => (
-                          <tr
-                            key={alt.candidateKey}
-                            className={
-                              idx === 0 && alt.feasible
-                                ? 'bg-[#2DD4BF]/[0.06]'
-                                : alt.feasible
-                                  ? 'hover:bg-slate-800/25'
-                                  : 'opacity-80'
-                            }
-                          >
-                            <td className="px-3.5 py-2.5 font-medium text-white whitespace-nowrap">
-                              {alt.faculty} · {alt.room}
-                              {idx === 0 && alt.feasible && (
-                                <span className="ml-2 rounded bg-[#2DD4BF]/20 px-1.5 py-0.5 text-[10px] font-semibold text-[#2DD4BF]">
-                                  Selected
-                                </span>
-                              )}
-                            </td>
-                            <td className="px-3 py-2.5 font-mono tabular-nums text-slate-300 whitespace-nowrap">
-                              {formatIntervalShort(alt.start, alt.end)}
-                            </td>
-                            <td className="px-3 py-2.5 whitespace-nowrap">
-                              {alt.feasible ? (
-                                <span className="inline-flex items-center gap-1 text-[#2DD4BF] font-medium">
-                                  <CheckCircle2 className="w-3.5 h-3.5" /> Feasible
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 text-red-400 font-medium">
-                                  <XCircle className="w-3.5 h-3.5" /> Rejected
-                                </span>
-                              )}
-                            </td>
-                            <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-300">
-                              {alt.feasible ? alt.score : '—'}
-                            </td>
-                            <td className="px-3.5 py-2.5 text-slate-400 leading-relaxed">
-                              {alt.feasible
-                                ? alt.selectionNotes.join(' ')
-                                : alt.rejectionReasons.join(' ')}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               </div>
             </section>
           );
         })}
       </div>
-
-      {/* Proposed Full-Schedule Verification Preview */}
-      <section className="panel rounded-2xl p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-          <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-[#2DD4BF]" />
-            Pre-Commit Independent Verification Report
-          </h3>
-          <StatusBadge
-            variant={plan.validationReport.status === 'VERIFIED' ? 'verified' : 'critical'}
-            label={`${plan.validationReport.status} (${plan.validationReport.totalIssues} issues)`}
-          />
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {plan.validationReport.checks.map((chk) => (
-            <div
-              key={chk.id}
-              className={`rounded-xl border p-3.5 ${
-                chk.passed
-                  ? 'bg-[#0B1220] border-slate-800'
-                  : 'bg-red-500/[0.06] border-red-500/30'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-slate-200">{chk.label}</span>
-                {chk.passed ? (
-                  <CheckCircle2 className="w-4 h-4 text-[#2DD4BF] shrink-0" />
-                ) : (
-                  <XCircle className="w-4 h-4 text-red-400 shrink-0" />
-                )}
-              </div>
-              <p className="mt-1.5 text-[11px] text-slate-400 leading-relaxed">{chk.message}</p>
-            </div>
-          ))}
-        </div>
-      </section>
     </div>
   );
 };

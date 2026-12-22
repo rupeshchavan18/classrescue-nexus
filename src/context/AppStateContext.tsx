@@ -3,6 +3,7 @@ import {
   cloneSessions,
   createInitialAppState,
   FACULTY_RESOURCES,
+  ILLUSTRATIVE_SYC_TIMETABLE,
   ROOM_RESOURCES,
 } from '../data/seed';
 import { generateAnnouncementsForPlan } from '../engine/announcements';
@@ -17,6 +18,7 @@ import type {
   IncidentRecord,
   ParsedIncident,
   RecoveryPlan,
+  TimetableSession,
   ValidationReport,
 } from '../types/domain';
 
@@ -27,6 +29,8 @@ interface AppContextValue {
   validationReport: ValidationReport;
   metrics: {
     totalSessions: number;
+    officialSessions: number;
+    illustrativeSessions: number;
     activeIncidents: number;
     affectedClasses: number;
     recoveredClasses: number;
@@ -41,6 +45,10 @@ interface AppContextValue {
   undoLastCommit: () => { ok: boolean; message: string };
   resetDemoData: () => void;
   runQuickDemo: (message: string) => { parsed: ParsedIncident; plan?: RecoveryPlan };
+  updateIllustrativeSession: (
+    sessionId: string,
+    updates: Partial<Pick<TimetableSession, 'subject' | 'faculty' | 'room' | 'start' | 'end' | 'requiresLab'>>
+  ) => { ok: boolean; message: string };
 }
 
 const AppStateContext = createContext<AppContextValue | null>(null);
@@ -49,6 +57,11 @@ function makeId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+/**
+ * Loads persisted state with seamless backwards compatibility:
+ * preserves existing v1 incidents/recoveries/notices/snapshots and appends
+ * clearly labelled illustrative SY-C demo sessions if missing.
+ */
 function loadPersistedState(): AppState {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -57,7 +70,25 @@ function loadPersistedState(): AppState {
     if (!parsed || !Array.isArray(parsed.timetable) || parsed.timetable.length === 0) {
       return createInitialAppState();
     }
-    return parsed;
+
+    const normalizedTimetable = cloneSessions(parsed.timetable);
+    const normalizedInitial = cloneSessions(parsed.initialTimetable ?? parsed.timetable);
+
+    const hasSyc = normalizedTimetable.some((s) => s.classGroup === 'SY-C');
+    if (!hasSyc) {
+      normalizedTimetable.push(...cloneSessions(ILLUSTRATIVE_SYC_TIMETABLE));
+    }
+    const initHasSyc = normalizedInitial.some((s) => s.classGroup === 'SY-C');
+    if (!initHasSyc) {
+      normalizedInitial.push(...cloneSessions(ILLUSTRATIVE_SYC_TIMETABLE));
+    }
+
+    return {
+      ...parsed,
+      timetable: normalizedTimetable,
+      initialTimetable: normalizedInitial,
+      schemaVersion: 2,
+    };
   } catch {
     return createInitialAppState();
   }
@@ -66,7 +97,6 @@ function loadPersistedState(): AppState {
 export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<AppState>(() => loadPersistedState());
 
-  // Persist every state transition to LocalStorage
   useEffect(() => {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -75,7 +105,6 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, [state]);
 
-  // Independent real-time validation of the committed timetable
   const validationReport = useMemo(() => {
     return validateTimetable(state.timetable, {
       facultyResources: FACULTY_RESOURCES,
@@ -87,6 +116,8 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const metrics = useMemo(() => {
     const totalSessions = state.timetable.length;
+    const officialSessions = state.timetable.filter((s) => (s.dataSource ?? 'official') === 'official').length;
+    const illustrativeSessions = totalSessions - officialSessions;
     const activeIncidents = state.incidents.filter((i) => i.status !== 'undone').length;
     const recoveredClasses = state.timetable.filter((s) => s.status === 'modified').length;
     const pendingResolutions =
@@ -109,6 +140,8 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     return {
       totalSessions,
+      officialSessions,
+      illustrativeSessions,
       activeIncidents,
       affectedClasses: affectedSet.size,
       recoveredClasses,
@@ -133,10 +166,15 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         FACULTY_RESOURCES,
         ROOM_RESOURCES
       );
-
       const now = new Date().toISOString();
 
-      if (!parsed.valid || !parsed.resourceType || !parsed.resourceName || parsed.start === undefined || parsed.end === undefined) {
+      if (
+        !parsed.valid ||
+        !parsed.resourceType ||
+        !parsed.resourceName ||
+        parsed.start === undefined ||
+        parsed.end === undefined
+      ) {
         const clarEvent: ActivityEvent = {
           id: makeId('evt'),
           timestamp: now,
@@ -168,16 +206,11 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         trace: parsed.trace,
       };
 
-      const plan = generateRecoveryPlan(
-        draftIncident,
-        state.timetable,
-        state.disruptions,
-        {
-          facultyResources: FACULTY_RESOURCES,
-          roomResources: ROOM_RESOURCES,
-          baselineTimetable: state.initialTimetable,
-        }
-      );
+      const plan = generateRecoveryPlan(draftIncident, state.timetable, state.disruptions, {
+        facultyResources: FACULTY_RESOURCES,
+        roomResources: ROOM_RESOURCES,
+        baselineTimetable: state.initialTimetable,
+      });
 
       const reportEvent: ActivityEvent = {
         id: makeId('evt'),
@@ -215,9 +248,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 
   const runQuickDemo = useCallback(
-    (message: string) => {
-      return stageIncident(message);
-    },
+    (message: string) => stageIncident(message),
     [stageIncident]
   );
 
@@ -229,7 +260,6 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return { ok: false, message: 'No active recovery plan to commit.' };
     }
 
-    // Re-validate independently right before commit (atomic safety check)
     const newDisruption: DisruptionWindow = {
       incidentId: draft.id,
       resourceType: draft.resourceType,
@@ -338,7 +368,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     return {
       ok: true,
-      message: `Recovery committed successfully. ${generatedAnnouncements.length} student announcement(s) generated.`,
+      message: `Recovery committed. ${generatedAnnouncements.length} student notice(s) generated.`,
     };
   }, [state]);
 
@@ -361,7 +391,6 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const restoredTimetable = cloneSessions(latest.previousTimetable);
     const restoredDisruptions = [...latest.previousDisruptions];
 
-    // Revalidate restored timetable independently
     const recheck = validateTimetable(restoredTimetable, {
       facultyResources: FACULTY_RESOURCES,
       roomResources: ROOM_RESOURCES,
@@ -403,6 +432,60 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
   }, [state]);
 
+  const updateIllustrativeSession = useCallback(
+    (
+      sessionId: string,
+      updates: Partial<Pick<TimetableSession, 'subject' | 'faculty' | 'room' | 'start' | 'end' | 'requiresLab'>>
+    ): { ok: boolean; message: string } => {
+      const target = state.timetable.find((s) => s.id === sessionId);
+      if (!target) return { ok: false, message: 'Session not found.' };
+      if ((target.dataSource ?? 'official') !== 'illustrative') {
+        return {
+          ok: false,
+          message: 'Official SY-A / SY-B sample records are protected from direct editing.',
+        };
+      }
+
+      const candidateTimetable = state.timetable.map((s) =>
+        s.id === sessionId ? { ...s, ...updates } : s
+      );
+
+      const check = validateTimetable(candidateTimetable, {
+        facultyResources: FACULTY_RESOURCES,
+        roomResources: ROOM_RESOURCES,
+        baselineTimetable: state.initialTimetable,
+        disruptions: state.disruptions,
+      });
+
+      if (check.status !== 'VERIFIED') {
+        return {
+          ok: false,
+          message: check.conflicts[0]?.message ?? 'Update creates a scheduling conflict.',
+        };
+      }
+
+      const now = new Date().toISOString();
+      const evt: ActivityEvent = {
+        id: makeId('evt'),
+        timestamp: now,
+        type: 'demo_edited',
+        title: `Updated Illustrative Session: ${target.classGroup}`,
+        description: `Edited ${updates.subject ?? target.subject} (${updates.faculty ?? target.faculty}, ${updates.room ?? target.room}). Passed full conflict validation.`,
+        severity: 'info',
+      };
+
+      setState((prev) => ({
+        ...prev,
+        timetable: candidateTimetable,
+        activityLog: [evt, ...prev.activityLog],
+        lastUpdated: now,
+      }));
+
+      return { ok: true, message: 'Illustrative SY-C session updated and verified.' };
+    },
+    [state.timetable, state.initialTimetable, state.disruptions]
+  );
+
   const resetDemoData = useCallback(() => {
     const fresh = createInitialAppState();
     const resetEvent: ActivityEvent = {
@@ -410,7 +493,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       timestamp: fresh.lastUpdated,
       type: 'data_reset',
       title: 'Demo Data Reset to Baseline',
-      description: 'Cleared all incidents, recoveries, and notices. Baseline timetable restored.',
+      description: 'Cleared all incidents, recoveries, and notices. Official SY-A/SY-B and illustrative SY-C schedules restored.',
       severity: 'info',
     };
     setState({
@@ -431,6 +514,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       undoLastCommit,
       resetDemoData,
       runQuickDemo,
+      updateIllustrativeSession,
     }),
     [
       state,
@@ -443,6 +527,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       undoLastCommit,
       resetDemoData,
       runQuickDemo,
+      updateIllustrativeSession,
     ]
   );
 

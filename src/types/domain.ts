@@ -1,5 +1,8 @@
 export type ResourceType = 'faculty' | 'room';
 export type RoomType = 'classroom' | 'lab';
+export type DataSource = 'official' | 'illustrative';
+export type ThemePreference = 'dark' | 'light' | 'system';
+
 export type IncidentCategory =
   | 'faculty_leave'
   | 'faculty_unavailable'
@@ -24,6 +27,7 @@ export interface TimetableSession {
   room: string;
   requiresLab: boolean;
   status: SessionStatus;
+  dataSource?: DataSource; // Defaults to 'official' for backwards compatibility
   originalValues?: {
     start: number;
     end: number;
@@ -37,17 +41,19 @@ export interface TimetableSession {
 export interface FacultyResource {
   name: string;
   aliases: string[];
-  freeIntervals: TimeInterval[]; // Explicitly free periods beyond initial timetable
+  freeIntervals: TimeInterval[];
   departments?: string[];
   subjects?: string[];
+  dataSource?: DataSource;
 }
 
 export interface RoomResource {
   name: string;
   aliases: string[];
   type: RoomType;
-  freeIntervals: TimeInterval[]; // Explicitly free periods beyond initial timetable
+  freeIntervals: TimeInterval[];
   capacity?: number;
+  dataSource?: DataSource;
 }
 
 export interface DisruptionWindow {
@@ -159,11 +165,18 @@ export interface ValidationCheck {
   passed: boolean;
   severity: 'ok' | 'warning' | 'critical';
   message: string;
+  explanation?: string;
   sessionIds: string[];
 }
 
 export interface ConflictDetail {
-  type: 'teacher_clash' | 'class_clash' | 'room_clash' | 'resource_availability' | 'lab_requirement' | 'disruption_window';
+  type:
+    | 'teacher_clash'
+    | 'class_clash'
+    | 'room_clash'
+    | 'resource_availability'
+    | 'lab_requirement'
+    | 'disruption_window';
   message: string;
   sessionIds: string[];
   resource?: string;
@@ -227,6 +240,7 @@ export interface ActivityEvent {
     | 'recovery_blocked'
     | 'recovery_undone'
     | 'announcement_generated'
+    | 'demo_edited'
     | 'data_reset';
   title: string;
   description: string;
@@ -245,4 +259,5 @@ export interface AppState {
   activeDraftIncident: IncidentRecord | null;
   activeRecoveryPlan: RecoveryPlan | null;
   lastUpdated: string;
+  schemaVersion?: number;
 }

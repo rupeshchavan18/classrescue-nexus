@@ -61,6 +61,12 @@ function buildTimeSlotsForDuration(duration: number): TimeInterval[] {
  * Evaluates all deterministic candidate allocations for a single affected session
  * against the rest of the schedule, resource availability, lab compatibility, and
  * ALL active disruption windows (including previous committed incidents).
+ *
+ * Data Integrity Rule:
+ * Official sessions (SY-A, SY-B) are strictly matched against official pool resources
+ * so illustrative SY-C demo resources never skew official recovery outcomes.
+ * Illustrative SY-C sessions are matched against illustrative resources (and never
+ * steal official SY-A/SY-B resources).
  */
 function evaluateCandidatesForSession(
   target: TimetableSession,
@@ -73,21 +79,31 @@ function evaluateCandidatesForSession(
   const duration = target.end - target.start;
   const candidateSlots = buildTimeSlotsForDuration(duration);
   const requiresLab = target.requiresLab || /\blab\b/i.test(target.subject);
+  const targetSource = target.dataSource ?? (target.classGroup === 'SY-C' ? 'illustrative' : 'official');
+
+  // Keep official and illustrative resource pools cleanly isolated for allocation integrity
+  const eligibleFaculty = facultyResources.filter((f) => {
+    const src = f.dataSource ?? 'official';
+    return src === targetSource || f.name.toLowerCase() === target.faculty.toLowerCase();
+  });
+  const eligibleRooms = roomResources.filter((r) => {
+    const src = r.dataSource ?? 'official';
+    return src === targetSource || r.name.toLowerCase() === target.room.toLowerCase();
+  });
 
   const evaluations: CandidateEvaluation[] = [];
 
   for (const slot of candidateSlots) {
     const sameTime = slot.start === target.start && slot.end === target.end;
 
-    // Check class conflict once per slot
     const classClash = otherSessions.find(
       (s) =>
         s.classGroup.toLowerCase() === target.classGroup.toLowerCase() &&
         intervalsOverlap(slot, s)
     );
 
-    for (const faculty of facultyResources) {
-      for (const room of roomResources) {
+    for (const faculty of eligibleFaculty) {
+      for (const room of eligibleRooms) {
         const rejectionReasons: string[] = [];
         const selectionNotes: string[] = [];
         const sameFaculty = faculty.name.toLowerCase() === target.faculty.toLowerCase();
@@ -203,10 +219,21 @@ function evaluateCandidatesForSession(
             );
           }
 
-          // Prefer preserving original faculty continuity
+          // Strongly prioritize original faculty continuity (audit fix: prevents
+          // unnecessarily swapping Kulkarni -> Deshmukh during a room-only outage)
           if (sameFaculty) {
-            score += 25;
-            selectionNotes.push(`Preserves assigned faculty (${faculty.name}).`);
+            score += 45;
+            selectionNotes.push(`Preserves original assigned faculty (${faculty.name}).`);
+            if (faculty.freeIntervals.length > 0) {
+              const covering = faculty.freeIntervals.find(
+                (fi) => fi.start <= slot.start && slot.end <= fi.end
+              );
+              if (covering) {
+                selectionNotes.push(
+                  `${faculty.name} is verified free during ${formatIntervalShort(covering.start, covering.end)}.`
+                );
+              }
+            }
           } else {
             const facultySessions = otherSessions.filter(
               (s) => s.faculty.toLowerCase() === faculty.name.toLowerCase()
@@ -230,7 +257,6 @@ function evaluateCandidatesForSession(
               );
             }
 
-            // Explicit free interval note (e.g. "available during 11-1")
             if (faculty.freeIntervals.length > 0) {
               const covering = faculty.freeIntervals.find(
                 (fi) => fi.start <= slot.start && slot.end <= fi.end
@@ -242,7 +268,6 @@ function evaluateCandidatesForSession(
               }
             }
 
-            // Subject affinity tie-breaker (small weight)
             if (
               faculty.subjects?.some((sub) =>
                 target.subject.toLowerCase().includes(sub.toLowerCase())
@@ -269,7 +294,6 @@ function evaluateCandidatesForSession(
             selectionNotes.push(`Note: uses a lab room for a lecture session.`);
           }
 
-          // Confirm class group free status when shifted
           if (!sameTime) {
             selectionNotes.push(
               `${target.classGroup} has no conflicting class during ${formatIntervalShort(slot.start, slot.end)}.`
@@ -277,7 +301,6 @@ function evaluateCandidatesForSession(
           }
         }
 
-        // Only keep informative alternatives (all feasible + concise rejected ones)
         const isRelevantRejection =
           (sameTime && (sameRoom || sameFaculty)) ||
           (requiresLab && (roomIsLab || (sameTime && room.name === '303'))) ||
@@ -301,18 +324,14 @@ function evaluateCandidatesForSession(
     }
   }
 
-  // Sort: feasible first (highest score descending), then deterministic tie-break
   evaluations.sort((a, b) => {
     if (a.feasible !== b.feasible) return a.feasible ? -1 : 1;
     if (a.score !== b.score) return b.score - a.score;
     return a.candidateKey.localeCompare(b.candidateKey);
   });
 
-  // Deduplicate keeping top feasible + up to 6 informative rejected options
   const feasible = evaluations.filter((e) => e.feasible);
-  const rejected = evaluations
-    .filter((e) => !e.feasible)
-    .slice(0, 6);
+  const rejected = evaluations.filter((e) => !e.feasible).slice(0, 6);
 
   return [...feasible, ...rejected];
 }
@@ -335,8 +354,12 @@ function buildHumanReason(
       `Relocated ${original.classGroup} ${original.subject} (${origWindow}) from ${original.room} to ${best.room}, keeping faculty ${best.faculty}.`
     );
   } else if (best.strategy === 'time_shift') {
+    const facNote =
+      best.faculty === original.faculty
+        ? `preserving original faculty ${best.faculty}`
+        : `with substitute faculty ${best.faculty}`;
     parts.push(
-      `Shifted ${original.classGroup} ${original.subject} from ${origWindow} (${original.room}) to ${newWindow} (${best.room}) with ${best.faculty}.`
+      `Shifted ${original.classGroup} ${original.subject} from ${origWindow} (${original.room}) to ${newWindow} (${best.room}), ${facNote}.`
     );
     if (original.requiresLab) {
       parts.push(
@@ -350,7 +373,7 @@ function buildHumanReason(
   }
 
   const keyNote = best.selectionNotes.find((n) => n.includes('verified free'));
-  if (keyNote) parts.push(keyNote);
+  if (keyNote && !parts.some((p) => p.includes('verified free'))) parts.push(keyNote);
 
   const loadNote = best.selectionNotes.find((n) => n.includes('zero back-to-back'));
   if (loadNote && best.strategy === 'same_slot_faculty') parts.push(loadNote);
@@ -384,10 +407,8 @@ export function generateRecoveryPlan(
   };
 
   const allDisruptions: DisruptionWindow[] = [...existingDisruptions, newDisruption];
-
   const workingTimetable = cloneSessions(currentTimetable);
 
-  // Identify EVERY session violated by the new disruption OR any cascaded constraint
   const affectedSessions = workingTimetable.filter((s) => {
     const slot = { start: s.start, end: s.end };
     return Boolean(
@@ -396,7 +417,6 @@ export function generateRecoveryPlan(
     );
   });
 
-  // Track if any affected session was previously modified by an earlier incident
   const repairedPreviousIds: string[] = Array.from(
     new Set(
       affectedSessions
@@ -450,7 +470,6 @@ export function generateRecoveryPlan(
 
     const reason = buildHumanReason(target, best, incident);
 
-    // Apply proposed update into workingTimetable so subsequent affected sessions see it
     const idx = workingTimetable.findIndex((s) => s.id === target.id);
     if (idx !== -1) {
       const preservedOriginal = target.originalValues ?? {
